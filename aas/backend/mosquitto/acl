@@ -1,0 +1,30 @@
+# Mosquitto ACLs. Least privilege: a stolen credential should not be a full
+# farm takeover. Topic layout is documented in docs/PROTOCOL.md §2.
+#
+# Wildcards: + = one level, # = all remaining levels.
+
+# ---- the Pi agent: owns the hardware, reports state, receives commands ------
+user aas-agent
+# it publishes everything the farm observes
+topic write agent/status
+topic write nodes/+/telemetry
+topic write nodes/+/tanks
+topic write nodes/+/events
+topic write rail/status
+topic write rail/events
+# ...and listens for commands aimed at it
+topic read nodes/+/cmd/+
+topic read rail/cmd/+
+
+# ---- the backend bridge: the mirror image ----------------------------------
+# It may ISSUE commands and READ state. It must not be able to forge telemetry
+# or fake an alarm, which is why this is not just a copy of the block above.
+user aas-backend
+topic write nodes/+/cmd/+
+topic write rail/cmd/+
+topic read agent/status
+topic read nodes/+/telemetry
+topic read nodes/+/tanks
+topic read nodes/+/events
+topic read rail/status
+topic read rail/events

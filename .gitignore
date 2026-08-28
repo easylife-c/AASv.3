@@ -1,0 +1,41 @@
+# ---- secrets: never commit -------------------------------------------------
+# There are no commits in this repo yet, so nothing has leaked. This file is
+# what keeps it that way — a single `git add -A` without it would commit the
+# Gemini key, the Discord webhook, the JWT secret, the MQTT credentials, and
+# the agent's service-account password in one go.
+.env
+.env.*
+!.env.example
+*.env
+
+# The agent config carries camera.password (the rail-agent service account)
+# and, after hardening, the MQTT password. Ship config.example.yaml instead.
+aas/agent/config.yaml
+
+# Mosquitto credentials: both the plaintext staging file and the hashed one.
+aas/backend/mosquitto/passwd
+aas/backend/mosquitto/passwd.plain
+aas/backend/mosquitto/*.key
+aas/backend/mosquitto/*.crt
+
+# ---- runtime state ---------------------------------------------------------
+aas/agent/data/
+aas/backend/uploads/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# ---- build / deps ----------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+node_modules/
+dist/
+.vite/
+
+# ---- editor / OS -----------------------------------------------------------
+.vscode/
+.idea/
+.DS_Store

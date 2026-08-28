@@ -1,0 +1,56 @@
+# Development infrastructure: PostgreSQL + Mosquitto.
+# On the Pi you can run these natively instead (apt install postgresql mosquitto).
+#
+# NOTE: the backend API itself is NOT here — it runs from a venv via uvicorn
+# (see backend/README.md), so `docker compose up` does not start it and a
+# reboot does not bring it back. deploy/aas-backend.service is what makes the
+# backend survive; these two containers are only the db and the broker.
+services:
+  postgres:
+    image: postgres:16-alpine
+    # unless-stopped: come back after a power cut or a Docker daemon restart,
+    # but stay down if a human ran `docker compose stop` on purpose.
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aas
+      POSTGRES_PASSWORD: aas
+      POSTGRES_DB: aas
+    # 127.0.0.1 ONLY. "5432:5432" binds 0.0.0.0 and publishes Postgres to the
+    # whole network — and Docker writes its own iptables rules, so a host
+    # firewall (ufw) does NOT block it. Nothing outside this Pi needs the DB.
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    # Container stdout goes to a json-file that Docker NEVER rotates by
+    # default — the classic way a Pi fills its SD card over a few months.
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }   # 30 MB ceiling
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aas -d aas"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    # 127.0.0.1 ONLY. The agent and the backend both run on this Pi. An MQTT
+    # port reachable from the network is a command channel to the pumps — the
+    # broker password is the second line of defence, not the first.
+    # Remote nodes later? Use TLS on 8883 with per-device credentials, or a
+    # WireGuard/Tailscale link — never plain 1883 across a network.
+    ports: ["127.0.0.1:1883:1883"]
+    volumes:
+      # Mount the DIRECTORY, not the three files individually. A bind-mounted
+      # file binds an inode, so regenerating credentials (which rewrites
+      # passwd, creating a new inode) leaves the container pointing at the old
+      # deleted one — the broker then crash-loops on "Unable to open pwfile"
+      # until someone recreates it. Mounting the directory survives that.
+      - ./mosquitto:/mosquitto/config:ro
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }   # 30 MB ceiling
+
+volumes:
+  pgdata:

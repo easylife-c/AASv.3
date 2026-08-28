@@ -1,0 +1,41 @@
+# Caddy on 127.0.0.1:8080 — the single entry point the tunnel points at.
+#
+# It serves the built dashboard AND proxies the API, so the tunnel needs only
+# one mapping instead of path rules. Plain HTTP on purpose: the tunnel
+# (Tailscale Funnel or Cloudflare) terminates TLS in front of this.
+#
+# Address is ":8080" + an explicit `bind`, NOT "http://127.0.0.1:8080".
+# A site address in Caddy also matches the Host header, so the latter form
+# serves ONLY requests whose Host is literally "127.0.0.1" — a tunnel arrives
+# with Host: <your>.ts.net and matches nothing, which Caddy answers with an
+# empty 200. `bind` restricts the listener without constraining Host.
+#
+# Install:
+#   sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+
+:8080 {
+	bind 127.0.0.1
+	encode gzip
+
+	# Backend: REST, the live WebSocket, and analysis photos.
+	@backend path /api/* /ws /uploads/*
+	handle @backend {
+		# Caddy forwards X-Forwarded-For by default, which is what the login
+		# rate limiter reads to tell callers apart. Nothing to add here.
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# Everything else: the built React dashboard. try_files sends unknown
+	# paths to index.html so a page refresh or a deep link does not 404.
+	handle {
+		# NOT served straight out of the home directory: /home/natthanonphunak
+		# is mode 750, so the caddy service user cannot traverse into it.
+		# deploy/publish-frontend.sh copies the build here instead — which also
+		# means what is public is a deliberate copy, not whatever happens to be
+		# in your working tree mid-edit.
+		root * /var/www/aas
+		try_files {path} /index.html
+		file_server
+	}
+}

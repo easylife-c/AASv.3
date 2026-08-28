@@ -1,0 +1,36 @@
+# logrotate(8) for AAS — install to /etc/logrotate.d/aas:
+#   sudo cp deploy/logrotate-aas /etc/logrotate.d/aas
+#   sudo logrotate --debug /etc/logrotate.d/aas     # dry run
+#
+# SCOPE, honestly: when the agent and backend run as systemd services their
+# output goes to journald, and journald rotates itself (deploy/journald-aas.conf).
+# logrotate never sees those. Docker's container logs are capped in
+# docker-compose.yml by the json-file driver instead.
+#
+# What is left for logrotate is the case this project actually hits during
+# debugging: running the agent by hand and redirecting to a file, e.g.
+#   cd agent && .venv/bin/python -m aas_agent.main > data/agent.log 2>&1
+# Those files are otherwise never truncated. `missingok` means this config is
+# harmless when no such file exists.
+
+/home/natthanonphunak/Downloads/aas-v2-all-fluids_1/aas/agent/data/*.log
+/home/natthanonphunak/Downloads/aas-v2-all-fluids_1/aas/backend/*.log
+{
+    # NOTE: logrotate rejects trailing comments on a directive line —
+    # every comment here must sit on its own line.
+    weekly
+    # ~2 months of history
+    rotate 8
+    # ...or rotate sooner if it gets big
+    maxsize 20M
+    # no such file = not an error
+    missingok
+    notifempty
+    compress
+    delaycompress
+    # the writer holds the fd open and will not reopen on SIGHUP,
+    # so truncate in place rather than renaming out from under it
+    copytruncate
+    su natthanonphunak natthanonphunak
+    create 0644 natthanonphunak natthanonphunak
+}

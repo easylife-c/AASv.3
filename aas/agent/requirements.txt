@@ -1,0 +1,13 @@
+aiomqtt>=2.0
+pyserial>=3.5
+pydantic>=2.5
+PyYAML>=6.0
+# lgpio drives the relays/floats on real hardware (mock_hardware: false).
+# Works on Raspberry Pi OS AND Ubuntu. Install: sudo apt install python3-lgpio
+# (pip: pip install lgpio --break-system-packages)
+pymodbus>=3.6
+# Photo upload to the backend's analysis endpoint (camera.enabled).
+httpx>=0.27
+# Camera capture shells out — no pip package, but the binaries must exist:
+#   USB webcam   : sudo apt install ffmpeg
+#   mirrorless   : sudo apt install gphoto2   (ffmpeg too, for downscaling)

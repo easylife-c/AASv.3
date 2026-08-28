@@ -1,0 +1,64 @@
+# AAS v2 Pi agent — the tier that actually drives pumps and valves.
+#
+# Install:
+#   sudo cp deploy/aas-agent.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now aas-agent
+#
+# Runs as the login user, not root: /dev/gpiochip0, /dev/ttyACM0 and
+# /dev/ttyUSB0 are all root:dialout on this Pi and natthanonphunak is in
+# dialout, so there is nothing here that needs privilege.
+
+[Unit]
+Description=AAS v2 irrigation/dosing agent
+Documentation=file:///home/natthanonphunak/Downloads/aas-v2-all-fluids_1/aas/docs/PROTOCOL.md
+After=network-online.target
+Wants=network-online.target
+
+# systemd's default start rate limit (5 starts / 10 s, then give up FOREVER)
+# is wrong here: a USB adapter that is slow to enumerate after a power cut
+# would permanently disable irrigation. 0 = never stop trying. RestartSec
+# keeps a genuine crash-loop down to ~12 attempts a minute, which is cheap.
+# (This is a [Unit] directive — systemd ignores it under [Service].)
+StartLimitIntervalSec=0
+
+# Deliberately NOT Requires=docker.service. The agent is designed to outlive
+# the broker: when MQTT is down it keeps irrigating and buffers telemetry to
+# SQLite, then backfills on reconnect. Making it depend on Docker would turn a
+# survivable outage into a stopped agent.
+
+[Service]
+Type=exec
+User=natthanonphunak
+Group=natthanonphunak
+# dialout owns the GPIO chip and both serial adapters (probe + Arduino).
+SupplementaryGroups=dialout
+
+WorkingDirectory=/home/natthanonphunak/Downloads/aas-v2-all-fluids_1/aas/agent
+ExecStart=/home/natthanonphunak/Downloads/aas-v2-all-fluids_1/aas/agent/.venv/bin/python -m aas_agent.main config.yaml
+
+# -- restart policy ----------------------------------------------------------
+# always: restart on a clean exit too. A farm appliance that has decided to
+# stop is a failure however tidy the exit code was.
+Restart=always
+RestartSec=5
+
+# -- shutdown ----------------------------------------------------------------
+# main.py traps SIGTERM and runs the real shutdown path: emergency_stop on
+# every node, every valve closed, every pump stopped, lgpio handle released.
+# Give it room to finish — an in-flight photo upload can hold a request open.
+# If this expires systemd sends SIGKILL, which skips that teardown entirely.
+KillSignal=SIGTERM
+TimeoutStopSec=90
+
+# -- logging -----------------------------------------------------------------
+# stdout/stderr -> journald. Rotation is journald's SystemMaxUse, set in
+# deploy/journald-aas.conf — see deploy/README.md.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=aas-agent
+
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

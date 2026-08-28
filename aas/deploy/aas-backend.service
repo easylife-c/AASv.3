@@ -1,0 +1,53 @@
+# AAS v2 backend (FastAPI + MQTT bridge).
+#
+# The backend is NOT in docker-compose.yml — compose only brings up Postgres
+# and Mosquitto. Without this unit the backend is the one tier that does not
+# come back after a reboot, so `restart: unless-stopped` on the containers
+# alone would leave you with a running database and no API.
+#
+# Install:
+#   sudo cp deploy/aas-backend.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now aas-backend
+
+[Unit]
+Description=AAS v2 backend API + MQTT bridge
+After=network-online.target docker.service
+Wants=network-online.target
+# docker.service is start ordering only, not a hard Requires: if Postgres is
+# slow to accept connections the backend exits, Restart=always retries, and it
+# converges on its own. A hard dependency would just fail the unit instead.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=natthanonphunak
+Group=natthanonphunak
+WorkingDirectory=/home/natthanonphunak/Downloads/aas-v2-all-fluids_1/aas/backend
+EnvironmentFile=/home/natthanonphunak/Downloads/aas-v2-all-fluids_1/aas/backend/.env
+
+# Two deliberate differences from the dev command in backend/README.md:
+#   --reload is GONE. It watches the source tree and restarts on every file
+#     touch; under a service manager that is a second, invisible restart
+#     policy fighting this one.
+#   --host 127.0.0.1 replaces the implicit 127.0.0.1. Photos now come from a
+#     phone posting to /api/nodes/<id>/analyze, and a phone is not localhost.
+#     This exposes the API to your LAN — it is JWT-protected, but do not
+#     port-forward it to the internet.
+ExecStart=/home/natthanonphunak/Downloads/aas-v2-all-fluids_1/aas/backend/.venv/bin/uvicorn \
+    app.main:app --host 127.0.0.1 --port 8000
+
+Restart=always
+RestartSec=10
+
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=aas-backend
+
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

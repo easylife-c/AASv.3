@@ -1,0 +1,30 @@
+# One-shot boot report: confirms the whole farm came up, and says so on
+# Discord. Install:
+#   sudo cp deploy/aas-boot-report.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable aas-boot-report
+#
+# It does NOT start anything. Everything already starts on its own; this only
+# checks and reports, so a silent partial startup cannot go unnoticed.
+
+[Unit]
+Description=AAS post-boot health report
+# Ordered last: judge the stack only once everything has had its chance.
+After=network-online.target docker.service aas-agent.service aas-backend.service caddy.service tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=natthanonphunak
+Group=natthanonphunak
+WorkingDirectory=/home/natthanonphunak/Downloads/aas-v2-all-fluids_1/aas
+# The argument is the settle delay in seconds. The agent's MQTT retry backoff
+# is 60s, so anything shorter reports failures that resolve themselves.
+ExecStart=/home/natthanonphunak/Downloads/aas-v2-all-fluids_1/aas/deploy/boot-report.sh 90
+# Long enough for the settle sleep plus the public round-trip.
+TimeoutStartSec=240
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=aas-boot-report
+
+[Install]
+WantedBy=multi-user.target
